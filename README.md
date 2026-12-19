@@ -186,9 +186,61 @@ secrets out of source control and do not share passwords in chat or logs.
 - The Compose setup is intended for local development. Review TLS termination,
   proxy trust, CORS origins, secrets, payment configuration, and backups before
   deploying publicly.
-- The `migrate` Compose service applies the current schema and seed files; it
-  does not automatically execute every file under `backend/database/migrations`.
-  Review and apply the relevant migration when upgrading an existing database.
+- The `migrate` Compose service applies `schema.sql`, every file in
+  `backend/database/migrations/`, then `seed.sql`.
+
+## Deploy to Render + Vercel
+
+The repo includes deployment config for a split hosting setup:
+
+- **`render.yaml`** — Render Blueprint: API (Docker) + managed PostgreSQL
+- **`frontend/vercel.json`** — Vite SPA config for Vercel
+
+### 1. Push to GitHub, then deploy the backend on Render
+
+1. Render dashboard → **New → Blueprint** → connect the repo.
+2. Render creates `quikmart-api` (web service) and `quikmart-db` (Postgres)
+   from `render.yaml`.
+3. Fill in the `sync: false` env vars in the service's **Environment** tab:
+   - `JWT_SECRET` — random 32+ char string
+   - `CLIENT_ORIGINS` — your Vercel URL, e.g. `https://quikmart.vercel.app`
+   - `SITE_URL` — same Vercel URL
+   - `SMTP_*` / `MAIL_FROM` — real SMTP credentials (required in production)
+   - `PAYMENT_PROVIDER=stripe`, `PAYMENT_API_KEY`, `PAYMENT_WEBHOOK_SECRET`
+   - `ADMIN_WHITELIST_IPS` — your public IP (https://api.ipify.org)
+4. After the first deploy, run migrations once via **Render Shell**:
+
+   ```bash
+   node scripts/migrate.js --seed   # drop --seed on redeploys
+   ```
+
+   (`DATABASE_URL` is injected automatically; `TLS_TERMINATED_EXTERNALLY=true`
+   is preset in the blueprint.)
+
+### 2. Deploy the frontend on Vercel
+
+1. Vercel → **Add New → Project** → import the repo.
+2. Set **Root Directory** to `frontend`.
+3. Add environment variables (Project → Settings → Environment Variables):
+   - `VITE_API_URL` = `https://<your-render-app>.onrender.com/api`
+   - `VITE_API_ORIGIN` = `https://<your-render-app>.onrender.com`
+   - `VITE_SITE_URL` = `https://<your-app>.vercel.app`
+4. Deploy. Vercel builds the Vite app and serves the SPA via `vercel.json`.
+
+### 3. Wire Stripe webhook
+
+In Stripe Dashboard → Developers → Webhooks, add
+`https://<your-render-app>.onrender.com/api/payments/webhook` for
+`checkout.session.completed`, and set `PAYMENT_WEBHOOK_SECRET` on Render.
+
+### Known platform limits
+
+- Render free tier sleeps after ~15 min idle (cold start ~30 s) and has **no
+  persistent disk** — admin-uploaded images are lost on redeploy. Seeded
+  external images are unaffected; use a disk (paid) or external storage for
+  uploads.
+- Cookies use `SameSite=None; Secure` across the Vercel/Render domains —
+  already configured via `COOKIE_SAME_SITE=none` in the blueprint.
 
 ## Validation
 

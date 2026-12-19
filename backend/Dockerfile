@@ -10,6 +10,7 @@ RUN npm ci --omit=dev
 
 COPY src ./src
 COPY database ./database
+COPY scripts ./scripts
 
 # Non-root runtime; the uploads dir is created by the app at boot
 RUN mkdir -p uploads && chown -R node:node /app

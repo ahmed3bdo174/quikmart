@@ -4,6 +4,23 @@ const path = require("path");
 const dotenv = require("dotenv");
 const { z } = require("zod");
 dotenv.config({ path: path.resolve(process.cwd(), ".env") });
+// Hosted platforms (Render, etc.) provide a single DATABASE_URL instead of
+// discrete DB_* vars — expand it into the vars the schema below expects.
+// Explicit DB_* vars always win when both are set.
+if (process.env.DATABASE_URL && !process.env.DB_HOST) {
+  try {
+    const u = new URL(process.env.DATABASE_URL);
+    process.env.DB_HOST = u.hostname;
+    process.env.DB_PORT = u.port || "5432";
+    process.env.DB_NAME = decodeURIComponent(u.pathname.replace(/^\//, ""));
+    process.env.DB_USER = decodeURIComponent(u.username);
+    process.env.DB_PASSWORD = decodeURIComponent(u.password);
+    const sslMode = u.searchParams.get("sslmode");
+    if (sslMode && sslMode !== "disable") process.env.DB_SSL = "true";
+  } catch {
+    // Malformed URL — leave vars untouched; schema validation reports it
+  }
+}
 // Coerce "true"/"false" strings from .env into booleans
 const boolString = z
   .enum(["true", "false"])
@@ -56,6 +73,10 @@ const envSchema = z
     HTTPS_KEY_PATH: z.string().trim().optional().default(""),
     HTTPS_CERT_PATH: z.string().trim().optional().default(""),
     HTTPS_CA_PATH: z.string().trim().optional().default(""),
+    // Set true when a platform/proxy terminates TLS in front of the app
+    // (Render, Vercel, nginx). Skips the production requirement for local
+    // certificate files — the app then serves plain HTTP internally.
+    TLS_TERMINATED_EXTERNALLY: boolString,
   })
   .superRefine((val, ctx) => {
     // Stricter requirements apply only in production
@@ -81,7 +102,11 @@ const envSchema = z
         message: "HTTPS_KEY_PATH is required when HTTPS_CERT_PATH is set",
       });
     }
-    if (val.NODE_ENV === "production" && !val.HTTPS_KEY_PATH) {
+    if (
+      val.NODE_ENV === "production" &&
+      !val.HTTPS_KEY_PATH &&
+      !val.TLS_TERMINATED_EXTERNALLY
+    ) {
       ctx.addIssue({
         code: "custom",
         path: ["HTTPS_KEY_PATH"],
@@ -125,6 +150,7 @@ const env = Object.freeze({
   isProduction: raw.NODE_ENV === "production",
   port: raw.PORT,
   trustProxy: raw.TRUST_PROXY,
+  tlsTerminatedExternally: raw.TLS_TERMINATED_EXTERNALLY,
   db: Object.freeze({
     host: raw.DB_HOST,
     port: raw.DB_PORT,
