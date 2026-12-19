@@ -1,0 +1,20 @@
+-- Performance indexes for common query patterns
+CREATE INDEX IF NOT EXISTS idx_products_category_active ON products (category_id, is_active) WHERE is_active = TRUE;
+CREATE INDEX IF NOT EXISTS idx_products_created_at ON products (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_products_price ON products (price);
+CREATE INDEX IF NOT EXISTS idx_product_variants_product_id ON product_variants (product_id);
+CREATE INDEX IF NOT EXISTS idx_product_variants_active ON product_variants (product_id, is_active) WHERE is_active = TRUE;
+CREATE INDEX IF NOT EXISTS idx_reviews_product_rating ON reviews (product_id, rating);
+CREATE INDEX IF NOT EXISTS idx_cart_items_cart_id ON cart_items (cart_id);
+CREATE INDEX IF NOT EXISTS idx_cart_items_created_at ON cart_items (created_at);
+CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_payment_status ON orders (status, created_at DESC) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_payments_order_status ON payments (order_id, payment_status);
+CREATE INDEX IF NOT EXISTS idx_payments_provider_ref ON payments (provider, transaction_ref);
+CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (lower(email));
+CREATE INDEX IF NOT EXISTS idx_users_active ON users (is_active) WHERE is_active = TRUE;
+CREATE INDEX IF NOT EXISTS idx_addresses_user_default ON addresses (user_id, is_default) WHERE is_default = TRUE;
+CREATE INDEX IF NOT EXISTS idx_wishlist_user_created ON wishlist_items (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_shipments_order_id ON shipments (order_id);
+CREATE INDEX IF NOT EXISTS idx_shipments_tracking ON shipments (tracking_number) WHERE tracking_number IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_coupons_code ON coupons (code) WHERE is_active = TRUE;

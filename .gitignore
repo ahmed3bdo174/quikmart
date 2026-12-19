@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+
+# Environment / secrets — never commit real credentials
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Uploaded files (runtime user content)
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# PM2
+.pm2/
+
+# Test/coverage output
+coverage/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.pem
+*.key
+
+# Windows artifacts
+nul
+Thumbs.db

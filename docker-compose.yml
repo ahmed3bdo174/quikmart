@@ -1,0 +1,84 @@
+# QuikMart full stack: PostgreSQL + schema/seed migration + API + storefront.
+#
+#   docker compose up --build
+#
+# Frontend:  http://localhost        (nginx serves the SPA, proxies /api)
+# Backend:   http://localhost:5000   (direct API access)
+#
+# DB credentials/JWT come from backend/.env (env_file below). Compose-level
+# vars (DB_PASSWORD for the db service, SITE_URL for the frontend build)
+# are read from a root .env file or the shell environment.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env or the environment}
+      POSTGRES_DB: ${DB_NAME:-quikmart}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # Not exposed publicly; only reachable inside the compose network
+
+  # One-shot job: applies schema.sql, then every file in migrations/ in
+  # order, then seed.sql once the DB is healthy. All files are idempotent.
+  migrate:
+    image: postgres:16-alpine
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGUSER: ${DB_USER:-postgres}
+      PGPASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env or the environment}
+      PGDATABASE: ${DB_NAME:-quikmart}
+    volumes:
+      - ./backend/database:/db:ro
+    command: >
+      sh -c "psql -h db -v ON_ERROR_STOP=1 -f /db/schema.sql &&
+             for f in /db/migrations/*.sql; do
+               [ -e \"$$f\" ] && psql -h db -v ON_ERROR_STOP=1 -f \"$$f\";
+             done &&
+             psql -h db -v ON_ERROR_STOP=1 -f /db/seed.sql"
+    restart: "no"
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    env_file: ./backend/.env
+    environment:
+      # Inside compose the DB is the `db` service, not localhost
+      DB_HOST: db
+      DB_PORT: 5432
+      # Browser origin is the nginx frontend (same-origin via proxy)
+      CLIENT_ORIGINS: ${CLIENT_ORIGINS:-http://localhost}
+      SITE_URL: ${SITE_URL:-http://localhost}
+    volumes:
+      # Persist uploaded product images across container rebuilds
+      - uploads:/app/uploads
+    ports:
+      - "5000:5000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Canonical/OG URLs baked into the bundle — set to your public domain
+        VITE_SITE_URL: ${SITE_URL:-http://localhost}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  pgdata:
+  uploads:
